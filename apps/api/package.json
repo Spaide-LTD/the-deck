@@ -1,5 +1,11 @@
 {
   "name": "@deck/api",
   "version": "0.1.0",
-  "private": true
+  "private": true,
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
 }

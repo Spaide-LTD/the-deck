@@ -8,9 +8,11 @@
     "packages/*"
   ],
   "scripts": {
-    "check": "npm run check --workspaces --if-present"
+    "check": "npm run check --workspaces --if-present",
+    "db:migrate": "node --env-file=infrastructure/docker/.env infrastructure/database/run-migrations.mjs"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12"
+    "@types/node": "^26.6.12",
+    "node-pg-migrate": "^9.0.1"
   }
 }
