@@ -1,0 +1,17 @@
+@"
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+Thumbs.db
+
+old version/
+"@ | Set-Content .gitignore
