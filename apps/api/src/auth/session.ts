@@ -1,4 +1,7 @@
 import { query } from "../database/query.js";
+import { pool } from "../database/pool.js";
+import { writeAuditEvent } from "../audit/events.js";
+import type { AuditContext } from "../audit/events.js";
 import {
   generateSessionToken,
   hashSessionToken,
@@ -88,18 +91,87 @@ export async function validateSession(
   };
 }
 
-export async function revokeSession(token: string): Promise<void> {
+export async function revokeSession(
+  token: string,
+  context?: Omit<AuditContext, "actorUserId">
+): Promise<boolean> {
   if (!/^[a-f0-9]{64}$/i.test(token)) {
-    return;
+    if (context) {
+      await writeInvalidLogoutAudit(context);
+    }
+    return false;
   }
 
   const tokenHash = hashSessionToken(token);
+  if (!context) {
+    await query(
+      `UPDATE platform.auth_sessions
+       SET revoked_at = CURRENT_TIMESTAMP
+       WHERE token_hash = $1
+         AND revoked_at IS NULL`,
+      [tokenHash]
+    );
+    return true;
+  }
 
-  await query(
-    `UPDATE platform.auth_sessions
-     SET revoked_at = CURRENT_TIMESTAMP
-     WHERE token_hash = $1
-       AND revoked_at IS NULL`,
-    [tokenHash]
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const revoked = await client.query<{ user_id: string }>(
+      `UPDATE platform.auth_sessions
+       SET revoked_at = CURRENT_TIMESTAMP
+       WHERE token_hash = $1
+         AND revoked_at IS NULL
+       RETURNING user_id`,
+      [tokenHash]
+    );
+    await writeAuditEvent(client, {
+      ...context,
+      actorUserId: revoked.rows[0]?.user_id ?? null,
+      action: "auth.logout",
+      resourceType: "authentication",
+      resourceId: revoked.rows[0]?.user_id ?? null,
+      outcome: revoked.rowCount === 1 ? "success" : "failure",
+    });
+    await client.query("COMMIT");
+    return revoked.rowCount === 1;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  async function writeInvalidLogoutAudit(
+    context: Omit<AuditContext, "actorUserId">
+  ): Promise<void> {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await writeAuditEvent(client, {
+        ...context,
+        actorUserId: null,
+        action: "auth.logout",
+        resourceType: "authentication",
+        outcome: "failure",
+      });
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+}
+
+export async function cleanupExpiredSessions(
+  execute: typeof query = query
+): Promise<number> {
+  const result = await execute(
+    `DELETE FROM platform.auth_sessions
+     WHERE expires_at < CURRENT_TIMESTAMP - INTERVAL '90 days'`
   );
+
+  return result.rowCount ?? 0;
 }

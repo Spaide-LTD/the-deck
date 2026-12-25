@@ -1,0 +1,43 @@
+groups:
+  - name: deck-api
+    rules:
+      - alert: DeckApiUnavailable
+        expr: up{job="deck-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The Deck API metrics endpoint is unavailable.
+      - alert: DeckApiHighServerErrorRate
+        expr: |
+          (
+            sum(rate(deck_http_requests_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(deck_http_requests_total[5m])), 1)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than five percent of API requests are failing.
+      - alert: DeckNatsDisconnected
+        expr: deck_nats_connected == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The Deck API is disconnected from NATS.
+      - alert: DeckPostgresPoolSaturated
+        expr: |
+          deck_postgres_pool_connections{state="waiting"} > 0
+          or
+          (
+            deck_postgres_pool_connections{state="total"} > 0
+            and
+            deck_postgres_pool_connections{state="idle"} == 0
+          )
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: PostgreSQL pool connections are saturated.

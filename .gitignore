@@ -1,4 +1,3 @@
-@"
 node_modules/
 dist/
 .next/
@@ -14,4 +13,6 @@ coverage/
 Thumbs.db
 
 old version/
-"@ | Set-Content .gitignore
+infrastructure/docker/secrets/
+infrastructure/docker/backups/
+realtime-test-output.txt

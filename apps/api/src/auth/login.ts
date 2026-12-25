@@ -1,5 +1,10 @@
+
 import { query } from "../database/query.js";
-import { verifyPassword } from "./password.js";
+import {
+  verifyPassword,
+  needsRehash,
+  hashPassword,
+} from "./password.js";
 import { createSession, type AuthSession } from "./session.js";
 
 export interface LoginResult {
@@ -45,6 +50,18 @@ export async function login(
 
   if (!passwordIsValid) {
     return null;
+  }
+
+  if (needsRehash(user.password_hash)) {
+    const upgradedHash = await hashPassword(password);
+
+    await query(
+      `UPDATE platform.users
+       SET password_hash = $1
+       WHERE id = $2
+         AND password_hash = $3`,
+      [upgradedHash, user.id, user.password_hash]
+    );
   }
 
   const { token, session } = await createSession(user.id);

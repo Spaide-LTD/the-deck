@@ -7,12 +7,13 @@
     "apps/*",
     "packages/*"
   ],
-  "scripts": {
-    "check": "npm run check --workspaces --if-present",
-    "db:migrate": "node --env-file=infrastructure/docker/.env infrastructure/database/run-migrations.mjs"
-  },
+ "scripts": {
+  "build": "npm run build -w @deck/config && npm run build -w @deck/contracts && npm run build -w @deck/api",
+  "check": "npm run build && npm run test -w @deck/config"
+},
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "node-pg-migrate": "^9.0.1"
+    "node-pg-migrate": "^9.0.1",
+    "typescript": "^6.0.3"
   }
 }

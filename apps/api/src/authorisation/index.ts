@@ -18,5 +18,13 @@ export {
   grantPermission,
   revokePermission,
   getRolePermissions,
+  roleExists,
   hasPermission,
+  userHasPermission,
 } from "./permissions-service.js";
+export {
+  assignRole,
+  removeRole,
+  getUserRoles,
+  userExists,
+} from "./user-roles.js";

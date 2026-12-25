@@ -13,7 +13,21 @@ export const pool = new Pool({
 });
 
 pool.on("error", (error) => {
-  console.error("Unexpected PostgreSQL pool error:", error);
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String(error.code)
+      : "UNKNOWN";
+
+  console.error(
+    JSON.stringify({
+      level: "error",
+      event: "database.pool.error",
+      error: {
+        name: error.name,
+        code,
+      },
+    })
+  );
 });
 
 export async function closePool(): Promise<void> {

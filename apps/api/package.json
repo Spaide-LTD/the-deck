@@ -2,12 +2,40 @@
   "name": "@deck/api",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "dependencies": {
     "@deck/config": "^0.1.0",
+    "@deck/contracts": "^0.1.0",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/websocket": "^11.3.8",
+    "@nats-io/transport-node": "^3.5.0",
+    "@prometheus-io/client": "^0.16.1",
     "argon2": "^0.45.3",
+    "fastify": "^5.12.10",
     "pg": "^8.23.1"
   },
+  "scripts": {
+    "dev": "node --env-file=../../infrastructure/docker/.env --import tsx --watch src/index.ts",
+    "start": "node dist/index.js",
+    "build": "tsc",
+    "test:origin": "node --env-file=../../infrastructure/docker/.env --import tsx --test src/security/same-origin.test.ts",
+    "test:auth-rate-limit": "node --env-file=../../infrastructure/docker/.env --import tsx --test src/security/auth-rate-limit.test.ts",
+    "test:user-role-routes": "node --env-file=../../infrastructure/docker/.env --import tsx --test src/authorisation/user-role-routes.test.ts",
+    "test:infrastructure": "node --env-file=../../infrastructure/docker/.env --import tsx --test src/routes/infrastructure.test.ts",
+    "test:audit": "node --env-file=../../infrastructure/docker/.env --import tsx --test src/audit/events.test.ts",
+    "test:auth-audit": "node --env-file=../../infrastructure/docker/.env --import tsx --test src/audit/auth-events.test.ts",
+    "test:logging": "node --import tsx --test src/observability/logger.test.ts",
+    "test:realtime": "node --env-file=../../infrastructure/docker/.env --import tsx --test src/messaging/realtime.test.ts",
+    "test:alerts": "node --env-file=../../infrastructure/docker/.env --import tsx --test src/observability/alerts.test.ts",
+    "test:readiness": "node --env-file=../../infrastructure/docker/.env --import tsx --test src/routes/readiness.test.ts",
+    "test:session-cleanup": "node --env-file=../../infrastructure/docker/.env --import tsx --test src/auth/session-cleanup.test.ts",
+    "sessions:cleanup": "node --env-file=../../infrastructure/docker/.env --import tsx scripts/cleanup-sessions.ts",
+    "bootstrap": "node --env-file=../../infrastructure/docker/.env --import tsx scripts/bootstrap.ts"
+  },
   "devDependencies": {
-    "@types/pg": "^8.23.1"
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16"
   }
 }

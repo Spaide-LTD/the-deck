@@ -1,16 +1,24 @@
 
 import { query } from "../database/query.js";
-import type { Role } from "./permissions.js";
+import { pool } from "../database/pool.js";
+import type {
+  Role,
+  CreateRoleInput,
+  UpdateRoleInput,
+} from "@deck/contracts";
+import {
+  createAuditEvent,
+  writeAuditEvent,
+  type AuditContext,
+} from "../audit/events.js";
 
-export interface CreateRoleInput {
-  name: string;
-  description?: string | null;
+export type {
+  CreateRoleInput,
+  UpdateRoleInput,
+} from "@deck/contracts";
+
+interface CreateRoleRecord extends CreateRoleInput {
   createdBy?: string | null;
-}
-
-export interface UpdateRoleInput {
-  name: string;
-  description?: string | null;
 }
 
 interface RoleRow {
@@ -34,7 +42,8 @@ function mapRole(row: RoleRow): Role {
 }
 
 export async function createRole(
-  input: CreateRoleInput
+  input: CreateRoleRecord,
+  auditContext: AuditContext
 ): Promise<Role> {
   const name = input.name.trim();
   const description = input.description?.trim() || null;
@@ -43,24 +52,38 @@ export async function createRole(
     throw new Error("Role name must be between 1 and 100 characters.");
   }
 
-  const result = await query<RoleRow>(
-    `INSERT INTO platform.roles (
-       name,
-       description,
-       created_by
-     )
-     VALUES ($1, $2, $3)
-     RETURNING id, name, description, created_by, created_at, updated_at`,
-    [name, description, input.createdBy ?? null]
-  );
+  const client = await pool.connect();
 
-  const row = result.rows[0];
+  try {
+    await client.query("BEGIN");
+    const result = await client.query<RoleRow>(
+      `INSERT INTO platform.roles (
+         name,
+         description,
+         created_by
+       )
+       VALUES ($1, $2, $3)
+       RETURNING id, name, description, created_by, created_at, updated_at`,
+      [name, description, input.createdBy ?? null]
+    );
 
-  if (!row) {
-    throw new Error("Role creation failed.");
+    const row = result.rows[0];
+    if (!row) {
+      throw new Error("Role creation failed.");
+    }
+
+    await writeAuditEvent(
+      client,
+      createAuditEvent(auditContext, "rbac.role.create", "role", row.id)
+    );
+    await client.query("COMMIT");
+    return mapRole(row);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
-
-  return mapRole(row);
 }
 
 export async function getRoles(): Promise<Role[]> {
@@ -75,7 +98,8 @@ export async function getRoles(): Promise<Role[]> {
 
 export async function updateRole(
   roleId: string,
-  input: UpdateRoleInput
+  input: UpdateRoleInput,
+  auditContext: AuditContext
 ): Promise<Role | null> {
   const name = input.name.trim();
   const description = input.description?.trim() || null;
@@ -84,29 +108,91 @@ export async function updateRole(
     throw new Error("Role name must be between 1 and 100 characters.");
   }
 
-  const result = await query<RoleRow>(
-    `UPDATE platform.roles
-     SET name = $2,
-         description = $3,
-         updated_at = CURRENT_TIMESTAMP
-     WHERE id = $1
-     RETURNING id, name, description, created_by, created_at, updated_at`,
-    [roleId, name, description]
-  );
+  const client = await pool.connect();
 
-  const row = result.rows[0];
+  try {
+    await client.query("BEGIN");
+    const result = await client.query<RoleRow>(
+      `UPDATE platform.roles
+       SET name = $2,
+           description = $3,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1
+       RETURNING id, name, description, created_by, created_at, updated_at`,
+      [roleId, name, description]
+    );
 
-  return row ? mapRole(row) : null;
+    const row = result.rows[0];
+    if (!row) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    await writeAuditEvent(
+      client,
+      createAuditEvent(auditContext, "rbac.role.update", "role", row.id)
+    );
+    await client.query("COMMIT");
+    return mapRole(row);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function deleteRole(
-  roleId: string
-): Promise<boolean> {
-  const result = await query(
-    `DELETE FROM platform.roles
-     WHERE id = $1`,
-    [roleId]
-  );
+  roleId: string,
+  auditContext: AuditContext
+): Promise<"deleted" | "not-found" | "assigned"> {
+  const client = await pool.connect();
 
-  return (result.rowCount ?? 0) > 0;
+  try {
+    await client.query("BEGIN");
+
+    const role = await client.query(
+      `SELECT id
+       FROM platform.roles
+       WHERE id = $1
+       FOR UPDATE`,
+      [roleId]
+    );
+
+    if (role.rowCount !== 1) {
+      await client.query("ROLLBACK");
+      return "not-found";
+    }
+
+    const assignments = await client.query(
+      `SELECT 1
+       FROM platform.user_roles
+       WHERE role_id = $1
+       LIMIT 1`,
+      [roleId]
+    );
+
+    if (assignments.rowCount !== 0) {
+      await client.query("ROLLBACK");
+      return "assigned";
+    }
+
+    await client.query(
+      `DELETE FROM platform.roles
+       WHERE id = $1`,
+      [roleId]
+    );
+    await writeAuditEvent(
+      client,
+      createAuditEvent(auditContext, "rbac.role.delete", "role", roleId)
+    );
+    await client.query("COMMIT");
+
+    return "deleted";
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }

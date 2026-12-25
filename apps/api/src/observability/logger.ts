@@ -1,0 +1,27 @@
+export const operationalLoggerOptions = {
+  level: process.env.LOG_LEVEL ?? "info",
+  redact: {
+    paths: [
+      "req.headers.authorization",
+      "req.headers.cookie",
+      "req.headers.set-cookie",
+      "req.headers.x-api-key",
+      "req.cookies.deck_session",
+      "req.body.password",
+      "req.body.token",
+      "req.body.secret",
+      "*.sessionToken",
+      "*.session_token",
+      "*.apiKey",
+      "*.api_key",
+      "*.encryptionKey",
+      "*.privateKey",
+      "*.password",
+      "*.token",
+      "*.secret",
+      "*.authorization",
+      "*.cookie",
+    ],
+    censor: "[REDACTED]",
+  },
+};
